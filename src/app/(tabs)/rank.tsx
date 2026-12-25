@@ -4,7 +4,6 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Avatar } from '../../components/Avatar';
 import { Illustration } from '../../components/art/Illustrations';
-import { ProTag } from '../../components/ProLock';
 import { RankBadge } from '../../components/RankBadge';
 import { Screen } from '../../components/Screen';
 import { Card, IconButton, ProgressBar, SectionHeader, T } from '../../components/ui';
@@ -44,12 +43,9 @@ export default function Profile() {
         <T v="display" style={{ marginTop: space.md }}>
           {state.profile?.name ?? 'Athlete'}
         </T>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: 2 }}>
-          <T v="label" color="lime">
-            {rank.id}-RANK · {rank.title.toUpperCase()}
-          </T>
-          {state.pro.active ? <ProTag small /> : null}
-        </View>
+        <T v="label" color="lime" style={{ marginTop: 2 }}>
+          {rank.id}-RANK · {rank.title.toUpperCase()}
+        </T>
       </View>
 
       <View style={styles.stats}>

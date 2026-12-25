@@ -91,7 +91,8 @@ test('daily quests tick, untick, chest and streak', () => {
   const strip = weekStrip(s);
   assert.equal(strip.length, 7);
   assert.ok(strip[6].today && strip[6].active && strip[5].active && !strip[4].active);
-  s = reducer(s, { type: 'rollover', today: addDays(today, 4) });
+  // Three missed days: one more than the two streak freezes can cover.
+  s = reducer(s, { type: 'rollover', today: addDays(today, 5) });
   assert.equal(streak(s), 0);
   assert.equal(s.bestStreak, 2);
   assert.ok('first-quest' in s.badges);

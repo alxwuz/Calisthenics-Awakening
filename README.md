@@ -22,14 +22,14 @@ Go to **[Releases](../../releases/latest)**:
 - **Progress tab:** body-weight chart and log, a training heatmap, workout totals and recent sessions.
 - **Reminders:** a daily training reminder at the time you pick, with a title that matches the day's plan.
 - **Settings:** dark, light or system theme, rest time, metric or imperial units, reminder time, vibration, reduce motion, body data, and backup export and import. Everything is saved on the phone.
-- **Pro (in-app upgrade):** streak freezes, full history and insights, a custom weekly plan and extra accent colours. Billing is in test mode for now, so Pro unlocks without any payment (see *Selling Pro* below).
+- **Everything is free:** streak freezes, full history and insights, a custom weekly plan and extra accent colours are open to everyone. No payments and no locked screens.
 
 ## Develop
 
 ```bash
 npm install
 npx expo start          # scan the QR code with a development build, or press w for web
-npm test                # unit tests for EXP, skill tree, goals, diet, workouts, progress, Pro and backup logic
+npm test                # unit tests for EXP, skill tree, goals, diet, workouts, progress and backup logic
 npx tsc --noEmit        # type check
 ```
 
@@ -44,21 +44,10 @@ Both attach the files to a GitHub Release for that tag. Running the workflow wit
 
 The APK is signed with the standard debug key, which is fine for sideloading. For the Play Store, set up a release keystore (for example with `eas build`).
 
-## Selling Pro
-
-The Pro screen (`src/app/pro.tsx`), plans and prices (`src/lib/pro.ts`) and gating are built in. Purchases go through `src/billing.ts`, which runs in **test mode**: tapping a plan unlocks Pro on the device and no money is taken. To take real payments you need to:
-
-1. Create a Google Play developer account and add the app (store listing, screenshots, privacy policy, content rating).
-2. Create the products in Play Console to match `PLANS` in `src/lib/pro.ts` (yearly with a 7-day trial, monthly, lifetime), with your real prices.
-3. Pick a billing library. RevenueCat (`react-native-purchases`) is the simplest; Google Play Billing directly also works. Replace the two functions in `src/billing.ts` with real calls and set `BILLING_MODE = 'live'` in `src/lib/pro.ts`.
-4. Set up a release keystore (or `eas build`) so the Play build is signed with your own key.
-5. For iPhone, do the same in App Store Connect with an Apple Developer account.
-
 ## Project layout
 
 ```
-src/app/            screens (Expo Router): Main, Skills, Diet, Progress, Profile, skill detail, warm-up, workout, onboarding, settings, Pro
-src/components/     UI kit, rank badge, skill illustrations, reminders, Pro lock
-src/lib/            pure logic: EXP and ranks, skill tree, daily goals, workouts, progress, units, Pro, backup, reminders, app state
-src/billing.ts      purchase and restore (test mode until a store is connected)
+src/app/            screens (Expo Router): Main, Skills, Diet, Progress, Profile, skill detail, warm-up, workout, onboarding, settings
+src/components/     UI kit, rank badge, skill illustrations, reminders
+src/lib/            pure logic: EXP and ranks, skill tree, daily goals, workouts, progress, units, backup, reminders, app state
 ```

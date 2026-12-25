@@ -2,7 +2,7 @@
   "expo": {
     "name": "Calisthenics Awakening",
     "slug": "calisthenics-awakening",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "calisawakening",

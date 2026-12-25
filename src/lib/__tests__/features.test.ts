@@ -1,13 +1,12 @@
 /// <reference types="node" />
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { reducer, initialState, streak, sanitize, weekStrip, type AppState } from '../state';
+import { reducer, initialState, FREEZE_MAX, streak, sanitize, weekStrip, type AppState } from '../state';
 import { generateGoals, addDays, dayFocus, cleanSchedule, DEFAULT_SCHEDULE, parseDateKey } from '../goals';
 import { buildWorkout, totalSets, workoutSteps, estimateMinutes, workoutSummary, levelBump } from '../workouts';
 import { parseWeight, formatWeight, displayWeight, parseHeight, formatHeight } from '../units';
 import { weightSeries, weightChange, calendarWeeks, workoutTotals } from '../progress';
 import { exportBackup, parseBackup } from '../backup';
-import { FREEZE_MAX } from '../pro';
 import type { Profile } from '../profile';
 
 const profile: Profile = { name: 'A', sex: 'male', age: 25, heightCm: 178, weightKg: 75, goal: 'maintain', activity: 'moderate', diet: 'nonveg' };
@@ -98,28 +97,23 @@ test('a workout logs and ticks the training quest when half done', () => {
   assert.equal(totals.thisWeek, 1);
 });
 
-test('Pro gates accents and schedule; losing Pro puts them back', () => {
+test('accents and schedule can be changed, bad values are cleaned', () => {
   let s = withProfile();
-  s = reducer(s, { type: 'setSettings', settings: { accent: 'violet', units: 'imperial', restSeconds: 999 } });
-  assert.equal(s.settings.accent, 'lime');
+  s = reducer(s, { type: 'setSettings', settings: { accent: 'violet', units: 'imperial', restSeconds: 999, schedule: ['push', 'push', 'push', 'push', 'push', 'push', 'rest'] } });
+  assert.equal(s.settings.accent, 'violet');
   assert.equal(s.settings.units, 'imperial');
   assert.equal(s.settings.restSeconds, 300);
-  s = reducer(s, { type: 'setPro', active: true, plan: 'yearly', today, now });
-  assert.equal(s.freeze.stock, FREEZE_MAX);
-  s = reducer(s, { type: 'setSettings', settings: { accent: 'violet', schedule: ['push', 'push', 'push', 'push', 'push', 'push', 'rest'] } });
-  assert.equal(s.settings.accent, 'violet');
   assert.equal(s.settings.schedule[0], 'push');
-  s = reducer(s, { type: 'setPro', active: false, plan: null, today, now });
-  assert.equal(s.settings.accent, 'lime');
-  assert.deepEqual(s.settings.schedule, DEFAULT_SCHEDULE);
-  assert.equal(s.freeze.stock, 0);
+  const saved = sanitize(JSON.parse(JSON.stringify(s)), today);
+  assert.equal(saved.settings.accent, 'violet');
+  assert.deepEqual(saved.settings.schedule, s.settings.schedule);
 });
 
-test('streak freezes cover a missed day for Pro only', () => {
+test('streak freezes cover a missed day until they run out', () => {
   const goals = generateGoals({ date: parseDateKey(today), profile, level: 1, progress: {}, custom: [] });
-  const play = (pro: boolean) => {
+  const play = (stock: number) => {
     let s = withProfile();
-    if (pro) s = reducer(s, { type: 'setPro', active: true, plan: 'monthly', today, now });
+    s = { ...s, freeze: { ...s.freeze, stock } };
     s = reducer(s, { type: 'toggleGoal', goal: goals[0], goals, today, now });
     // Skip the next day entirely, come back the day after.
     const back = addDays(today, 2);
@@ -127,17 +121,24 @@ test('streak freezes cover a missed day for Pro only', () => {
     s = reducer(s, { type: 'toggleGoal', goal: goals[0], goals, today: back, now });
     return s;
   };
-  const free = play(false);
-  assert.equal(streak(free), 1);
-  const paid = play(true);
-  assert.equal(streak(paid), 2);
-  assert.deepEqual(paid.freeze.used, [addDays(today, 1)]);
-  assert.equal(paid.freeze.stock, FREEZE_MAX - 1);
-  assert.ok(weekStrip(paid).some((d) => d.frozen));
+  assert.equal(streak(play(0)), 1);
+  const covered = play(FREEZE_MAX);
+  assert.equal(streak(covered), 2);
+  assert.deepEqual(covered.freeze.used, [addDays(today, 1)]);
+  assert.equal(covered.freeze.stock, FREEZE_MAX - 1);
+  assert.ok(weekStrip(covered).some((d) => d.frozen));
+});
+
+test('saves from the Pro version get freezes once', () => {
+  const save = { ...withProfile(), freeze: { stock: 0, refilledAt: today, used: [] } };
+  assert.equal(sanitize({ ...save, pro: { active: false } }, today).freeze.stock, FREEZE_MAX);
+  // Already had Pro, or saved by this version: an empty stock stays empty.
+  assert.equal(sanitize({ ...save, pro: { active: true } }, today).freeze.stock, 0);
+  assert.equal(sanitize(save, today).freeze.stock, 0);
 });
 
 test('freezes refill weekly up to the cap', () => {
-  let s = reducer(withProfile(), { type: 'setPro', active: true, plan: 'yearly', today, now });
+  let s = withProfile();
   s = { ...s, freeze: { ...s.freeze, stock: 0 } };
   s = reducer(s, { type: 'rollover', today: addDays(today, 7) });
   assert.equal(s.freeze.stock, 1);
@@ -170,10 +171,10 @@ test('calendar marks days by effort', () => {
   assert.ok(get(addDays(today, 1)).future);
 });
 
-test('backup round-trips progress but not Pro', () => {
+test('backup round-trips progress and settings', () => {
   let s = withProfile();
   s = reducer(s, { type: 'logWeight', date: addDays(today, 1), kg: 74 });
-  s = { ...s, xp: 500, pro: { active: true, plan: 'lifetime', since: now } };
+  s = { ...s, xp: 500, settings: { ...s.settings, accent: 'rose' } };
   const text = exportBackup(s, now);
   const parsed = parseBackup(text, today);
   assert.ok(parsed.ok);
@@ -183,7 +184,7 @@ test('backup round-trips progress but not Pro', () => {
   const fresh = initialState(today);
   const restored = reducer(fresh, { type: 'restore', state: parsed.state });
   assert.equal(restored.xp, 500);
-  assert.equal(restored.pro.active, false);
+  assert.equal(restored.settings.accent, 'rose');
   assert.equal(parseBackup('', today).ok, false);
   assert.equal(parseBackup('{bad', today).ok, false);
   assert.equal(parseBackup('{"app":"other","state":{}}', today).ok, false);
@@ -196,13 +197,9 @@ test('old saves upgrade without a burst of badge celebrations', () => {
   assert.equal(s.settings.theme, 'light');
   assert.equal(s.settings.haptics, false);
   assert.equal(s.settings.accent, 'lime');
-  assert.equal(s.pro.active, false);
+  assert.equal(s.freeze.stock, FREEZE_MAX);
   assert.deepEqual(s.workouts, []);
   assert.deepEqual(Object.keys(s.badges).sort(), [...s.seenBadges].sort());
-  // Pro-only settings in a save without Pro fall back.
-  const sneaky = sanitize({ ...old, version: 3, settings: { accent: 'gold', schedule: ['push', 'push', 'push', 'push', 'push', 'push', 'push'] } }, today);
-  assert.equal(sneaky.settings.accent, 'lime');
-  assert.deepEqual(sneaky.settings.schedule, DEFAULT_SCHEDULE);
 });
 
 test('reminders skip a finished or past today and name each day', async () => {

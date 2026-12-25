@@ -2,7 +2,6 @@
 import { BADGES } from './badges';
 import type { CustomGoal, DailyGoal, DayFocus } from './goals';
 import { addDays, chestXp, cleanSchedule, DEFAULT_SCHEDULE } from './goals';
-import { cleanPro, FREEZE_MAX, FREEZE_REFILL_DAYS, NO_PRO, type ProPlan, type ProState } from './pro';
 import type { Profile } from './profile';
 import { canCompleteNextStage, canUndoLastStage, SKILL_BY_ID, stagesDone, type SkillProgress } from './skills';
 import type { Units } from './units';
@@ -27,8 +26,6 @@ export interface DayState {
 export type ThemeMode = 'system' | 'dark' | 'light';
 export type AccentId = 'lime' | 'cyan' | 'ember' | 'violet' | 'rose' | 'gold';
 export const ACCENT_IDS: AccentId[] = ['lime', 'cyan', 'ember', 'violet', 'rose', 'gold'];
-/** Accents anyone can use; the rest need Pro. */
-export const FREE_ACCENTS: AccentId[] = ['lime'];
 
 export interface Reminder {
   on: boolean;
@@ -46,7 +43,7 @@ export interface Settings {
   /** Rest between sets in the guided workout. */
   restSeconds: number;
   reminder: Reminder;
-  /** Training focus per weekday, Sunday = 0. Editable with Pro. */
+  /** Training focus per weekday, Sunday = 0. */
   schedule: DayFocus[];
 }
 
@@ -81,7 +78,6 @@ export interface AppState {
   /** date -> body weight in kg. */
   weights: Record<string, number>;
   workouts: WorkoutLog[];
-  pro: ProState;
   freeze: StreakFreeze;
 }
 
@@ -105,6 +101,10 @@ const WORKOUT_LIMIT = 400;
 const WEIGHT_LIMIT = 400;
 const FREEZE_LOG_LIMIT = 60;
 
+/** Streak freeze stock: at most this many, one more every 7 days. */
+export const FREEZE_MAX = 2;
+const FREEZE_REFILL_DAYS = 7;
+
 export function initialState(today: string): AppState {
   return {
     version: 3,
@@ -125,8 +125,7 @@ export function initialState(today: string): AppState {
     settings: { ...DEFAULT_SETTINGS, reminder: { ...DEFAULT_SETTINGS.reminder }, schedule: [...DEFAULT_SCHEDULE] },
     weights: {},
     workouts: [],
-    pro: NO_PRO,
-    freeze: { stock: 0, refilledAt: today, used: [] },
+    freeze: { stock: FREEZE_MAX, refilledAt: today, used: [] },
   };
 }
 
@@ -150,7 +149,6 @@ export type Action =
   | { type: 'setTheme'; theme: ThemeMode }
   | { type: 'setHaptics'; on: boolean }
   | { type: 'setSettings'; settings: Partial<Settings> }
-  | { type: 'setPro'; active: boolean; plan: ProPlan | null; today: string; now: number }
   | { type: 'restore'; state: AppState }
   | { type: 'reset'; today: string };
 
@@ -167,9 +165,8 @@ function ymd(key: string): [number, number, number] {
 }
 const daysBetween = (from: string, to: string) => Math.round((Date.UTC(...ymd(to)) - Date.UTC(...ymd(from))) / 86_400_000);
 
-/** Tops up Pro streak freezes: one every 7 days, up to the maximum. */
+/** Tops up streak freezes: one every 7 days, up to the maximum. */
 export function refillFreezes(state: AppState, today: string): AppState {
-  if (!state.pro.active) return state;
   const { freeze } = state;
   const weeks = Math.floor(daysBetween(freeze.refilledAt, today) / FREEZE_REFILL_DAYS);
   if (weeks <= 0) return state;
@@ -178,11 +175,11 @@ export function refillFreezes(state: AppState, today: string): AppState {
 }
 
 /**
- * Spends Pro streak freezes on missed days from `from` up to yesterday, as long as there is a streak
+ * Spends streak freezes on missed days from `from` up to yesterday, as long as there is a streak
  * to protect. Stops at the first day it can't cover, because the streak is broken from there on.
  */
 export function freezeMissedDays(state: AppState, from: string, today: string): AppState {
-  if (!state.pro.active || state.freeze.stock <= 0) return state;
+  if (state.freeze.stock <= 0) return state;
   let { stock, used } = state.freeze;
   const usedSet = new Set(used);
   for (let d = from; d < today; d = addDays(d, 1)) {
@@ -280,31 +277,24 @@ function cleanReminder(raw: unknown): Reminder {
 
 const cleanRest = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(300, Math.round(v))) : DEFAULT_SETTINGS.restSeconds);
 
-function cleanSettingsPatch(current: Settings, patch: Partial<Settings>, pro: boolean): Settings {
+function cleanSettingsPatch(current: Settings, patch: Partial<Settings>): Settings {
   const next = { ...current };
   if (patch.theme === 'dark' || patch.theme === 'light' || patch.theme === 'system') next.theme = patch.theme;
-  if (patch.accent && ACCENT_IDS.includes(patch.accent) && (pro || FREE_ACCENTS.includes(patch.accent))) next.accent = patch.accent;
+  if (patch.accent && ACCENT_IDS.includes(patch.accent)) next.accent = patch.accent;
   if (typeof patch.haptics === 'boolean') next.haptics = patch.haptics;
   if (typeof patch.reduceMotion === 'boolean') next.reduceMotion = patch.reduceMotion;
   if (patch.units === 'metric' || patch.units === 'imperial') next.units = patch.units;
   if (typeof patch.restSeconds === 'number') next.restSeconds = cleanRest(patch.restSeconds);
   if (patch.reminder) next.reminder = cleanReminder(patch.reminder);
-  if (patch.schedule && pro) next.schedule = cleanSchedule(patch.schedule);
+  if (patch.schedule) next.schedule = cleanSchedule(patch.schedule);
   return next;
 }
 
 function core(state: AppState, action: Action): AppState {
   switch (action.type) {
     case 'hydrate':
-      return action.state;
     case 'restore':
-      // A backup brings progress, never Pro: Pro comes from the store purchase on this device.
-      return {
-        ...action.state,
-        pro: state.pro,
-        freeze: { ...action.state.freeze, stock: state.freeze.stock },
-        settings: cleanSettings(action.state.settings, state.pro.active),
-      };
+      return action.state;
     case 'rollover':
       return rollover(state, action.today);
     case 'setProfile': {
@@ -414,23 +404,10 @@ function core(state: AppState, action: Action): AppState {
     case 'setHaptics':
       return { ...state, settings: { ...state.settings, haptics: action.on } };
     case 'setSettings':
-      return { ...state, settings: cleanSettingsPatch(state.settings, action.settings, state.pro.active) };
-    case 'setPro': {
-      if (!action.active) {
-        // Losing Pro keeps all progress but puts Pro-only looks and plans back to the defaults.
-        const accent = FREE_ACCENTS.includes(state.settings.accent) ? state.settings.accent : 'lime';
-        return { ...state, pro: NO_PRO, settings: { ...state.settings, accent, schedule: [...DEFAULT_SCHEDULE] }, freeze: { ...state.freeze, stock: 0 } };
-      }
-      const firstTime = !state.pro.active;
-      return {
-        ...state,
-        pro: { active: true, plan: action.plan, since: state.pro.since ?? action.now },
-        freeze: firstTime ? { ...state.freeze, stock: FREEZE_MAX, refilledAt: action.today } : state.freeze,
-      };
-    }
+      return { ...state, settings: cleanSettingsPatch(state.settings, action.settings) };
     case 'reset': {
       const fresh = initialState(action.today);
-      return { ...fresh, profile: state.profile, settings: state.settings, pro: state.pro, freeze: { ...fresh.freeze, stock: state.freeze.stock } };
+      return { ...fresh, profile: state.profile, settings: state.settings };
     }
     default:
       return state;
@@ -449,10 +426,10 @@ export function pendingBadge(state: AppState): string | null {
   return Object.keys(state.badges).find((id) => !state.seenBadges.includes(id)) ?? null;
 }
 
-function cleanSettings(raw: unknown, pro: boolean): Settings {
+function cleanSettings(raw: unknown): Settings {
   const r = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Partial<Settings>;
   const theme: ThemeMode = r.theme === 'light' || r.theme === 'system' ? r.theme : 'dark';
-  const accent: AccentId = r.accent && ACCENT_IDS.includes(r.accent) && (pro || FREE_ACCENTS.includes(r.accent)) ? r.accent : 'lime';
+  const accent: AccentId = r.accent && ACCENT_IDS.includes(r.accent) ? r.accent : 'lime';
   return {
     theme,
     accent,
@@ -461,7 +438,7 @@ function cleanSettings(raw: unknown, pro: boolean): Settings {
     units: r.units === 'imperial' ? 'imperial' : 'metric',
     restSeconds: cleanRest(r.restSeconds),
     reminder: cleanReminder(r.reminder),
-    schedule: pro ? cleanSchedule(r.schedule) : [...DEFAULT_SCHEDULE],
+    schedule: cleanSchedule(r.schedule),
   };
 }
 
@@ -469,7 +446,7 @@ function cleanSettings(raw: unknown, pro: boolean): Settings {
 export function sanitize(raw: unknown, today: string): AppState {
   const base = initialState(today);
   if (!raw || typeof raw !== 'object') return base;
-  const r = raw as Partial<Omit<AppState, 'version'>> & { version?: number; day?: Partial<DayState> & { bonus?: number } };
+  const r = raw as Partial<Omit<AppState, 'version'>> & { version?: number; day?: Partial<DayState> & { bonus?: number }; pro?: { active?: boolean } };
   const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
   const obj = <T,>(v: unknown, d: T): T => (v && typeof v === 'object' && !Array.isArray(v) ? (v as T) : d);
   const dateRe = /^\d{4}-\d{2}-\d{2}$/;
@@ -481,7 +458,6 @@ export function sanitize(raw: unknown, today: string): AppState {
     r.day && typeof r.day.date === 'string' && dateRe.test(r.day.date)
       ? { date: r.day.date, done: obj(r.day.done, {}), chest: num(r.day.chest, num(r.day.bonus, 0)), total: num(r.day.total, 0) }
       : base.day;
-  const pro = cleanPro(r.pro);
   const weights: Record<string, number> = {};
   for (const [d, kg] of Object.entries(obj(r.weights, {} as Record<string, unknown>))) {
     if (dateRe.test(d) && typeof kg === 'number' && Number.isFinite(kg) && kg > 0) weights[d] = kg;
@@ -499,10 +475,12 @@ export function sanitize(raw: unknown, today: string): AppState {
         }))
         .slice(-WORKOUT_LIMIT)
     : [];
+  // Freezes were once a paid extra. Saves that never had them start with a full stock.
+  const hadFreezes = !!r.freeze && (!r.pro || r.pro.active === true);
   const f = obj(r.freeze, {} as Partial<StreakFreeze>);
   const freeze: StreakFreeze = {
-    stock: Math.max(0, Math.min(FREEZE_MAX, Math.floor(num(f.stock, 0)))),
-    refilledAt: typeof f.refilledAt === 'string' && dateRe.test(f.refilledAt) ? f.refilledAt : today,
+    stock: Math.max(0, Math.min(FREEZE_MAX, Math.floor(hadFreezes ? num(f.stock, FREEZE_MAX) : FREEZE_MAX))),
+    refilledAt: hadFreezes && typeof f.refilledAt === 'string' && dateRe.test(f.refilledAt) ? f.refilledAt : today,
     used: Array.isArray(f.used) ? f.used.filter((d) => typeof d === 'string' && dateRe.test(d)).slice(-FREEZE_LOG_LIMIT) : [],
   };
   const state: AppState = {
@@ -521,10 +499,9 @@ export function sanitize(raw: unknown, today: string): AppState {
     seenLevel: num(r.seenLevel, 1),
     badges: obj(r.badges, {}),
     seenBadges: Array.isArray(r.seenBadges) ? r.seenBadges.filter((x) => typeof x === 'string') : [],
-    settings: cleanSettings(r.settings, pro.active),
+    settings: cleanSettings(r.settings),
     weights,
     workouts,
-    pro,
     freeze,
   };
   const settled = settle(rollover(state, today), Date.now());

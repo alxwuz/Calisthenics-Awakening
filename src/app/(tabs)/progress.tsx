@@ -3,17 +3,20 @@ import { router } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg';
-import { ProLock } from '../../components/ProLock';
 import { Screen } from '../../components/Screen';
 import { useToast } from '../../components/Toast';
 import { Card, SectionHeader, T, tap } from '../../components/ui';
 import { FOCUS_LABEL, parseDateKey } from '../../lib/goals';
-import { FREE_HISTORY_WEEKS, FREE_WEIGHT_ROWS, PRO_HISTORY_WEEKS } from '../../lib/pro';
 import { calendarWeeks, chartGeometry, insights, weightChange, weightSeries, workoutTotals, type CalendarDay } from '../../lib/progress';
 import { displayWeight, parseWeight, weightUnit } from '../../lib/units';
 import { formatSeconds } from '../../lib/warmup';
 import { useStore } from '../../store';
 import { ff, radius, space, useTheme } from '../../theme';
+
+/** Weeks in the training calendar, and the most rows the lists show. */
+const HISTORY_WEEKS = 26;
+const WEIGHT_ROWS = 60;
+const WORKOUT_ROWS = 30;
 
 const DAY_NAMES = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -88,7 +91,6 @@ export default function Progress() {
   const { state, dispatch, today } = useStore();
   const { c } = useTheme();
   const toast = useToast();
-  const pro = state.pro.active;
   const units = state.settings.units;
   const [draft, setDraft] = useState('');
   const [chartWidth, setChartWidth] = useState(0);
@@ -102,13 +104,13 @@ export default function Progress() {
     () =>
       calendarWeeks(
         { today, todayDone, todayTotal: state.day.total, history: state.history, workouts: state.workouts, frozen: state.freeze.used },
-        pro ? PRO_HISTORY_WEEKS : FREE_HISTORY_WEEKS,
+        HISTORY_WEEKS,
       ),
-    [today, todayDone, state.day.total, state.history, state.workouts, state.freeze.used, pro],
+    [today, todayDone, state.day.total, state.history, state.workouts, state.freeze.used],
   );
   const ins = useMemo(() => insights({ today, todayDone, history: state.history, workouts: state.workouts }), [today, todayDone, state.history, state.workouts]);
-  const recentWorkouts = useMemo(() => [...state.workouts].reverse().slice(0, pro ? 30 : 5), [state.workouts, pro]);
-  const weightRows = useMemo(() => [...series].reverse().slice(0, pro ? 60 : FREE_WEIGHT_ROWS), [series, pro]);
+  const recentWorkouts = useMemo(() => [...state.workouts].reverse().slice(0, WORKOUT_ROWS), [state.workouts]);
+  const weightRows = useMemo(() => [...series].reverse().slice(0, WEIGHT_ROWS), [series]);
 
   const log = () => {
     const kg = parseWeight(draft, units);
@@ -229,14 +231,13 @@ export default function Progress() {
           </View>
         ) : null}
       </Card>
-      {!pro && series.length > FREE_WEIGHT_ROWS ? <ProLock title="Every weigh-in" detail={`You have ${series.length} weigh-ins. Pro lists them all.`} style={{ marginTop: space.sm }} /> : null}
 
       {/* Calendar */}
       <SectionHeader
         title="Training calendar"
         right={
           <T v="small" color="faint">
-            {pro ? '6 months' : '4 weeks'}
+            6 months
           </T>
         }
       />
@@ -255,58 +256,51 @@ export default function Progress() {
               </T>
             </View>
           ))}
-          {pro ? (
-            <View style={styles.legendItem}>
-              <View style={[styles.legendDot, { backgroundColor: c.textDim }]} />
-              <T v="small" color="faint">
-                Freeze
-              </T>
-            </View>
-          ) : null}
+          <View style={styles.legendItem}>
+            <View style={[styles.legendDot, { backgroundColor: c.textDim }]} />
+            <T v="small" color="faint">
+              Freeze
+            </T>
+          </View>
         </View>
       </Card>
-      {!pro ? <ProLock title="6 months of history" detail="See every training day since you started." style={{ marginTop: space.sm }} testID="progress-pro-history" /> : null}
 
       {/* Insights */}
       <SectionHeader title="Insights" />
-      {pro ? (
-        <View style={styles.grid}>
-          <Card style={styles.tile}>
-            <T v="h1">{ins.consistency}%</T>
-            <T v="small" color="faint">
-              Active days, last 4 weeks
+      <View style={styles.grid}>
+        <Card style={styles.tile}>
+          <T v="h1">{ins.consistency}%</T>
+          <T v="small" color="faint">
+            Active days, last 4 weeks
+          </T>
+        </Card>
+        <Card style={styles.tile}>
+          <T v="h1">{ins.completion}%</T>
+          <T v="small" color="faint">
+            Sets finished per workout
+          </T>
+        </Card>
+        <Card style={styles.tile}>
+          <T v="h1">
+            {ins.setsThisWeek}
+            <T v="small" color={ins.setsThisWeek >= ins.setsLastWeek ? 'lime' : 'faint'}>
+              {' '}
+              {ins.setsThisWeek >= ins.setsLastWeek ? '▲' : '▼'} {ins.setsLastWeek}
             </T>
-          </Card>
-          <Card style={styles.tile}>
-            <T v="h1">{ins.completion}%</T>
-            <T v="small" color="faint">
-              Sets finished per workout
-            </T>
-          </Card>
-          <Card style={styles.tile}>
-            <T v="h1">
-              {ins.setsThisWeek}
-              <T v="small" color={ins.setsThisWeek >= ins.setsLastWeek ? 'lime' : 'faint'}>
-                {' '}
-                {ins.setsThisWeek >= ins.setsLastWeek ? '▲' : '▼'} {ins.setsLastWeek}
-              </T>
-            </T>
-            <T v="small" color="faint">
-              Sets this week vs last
-            </T>
-          </Card>
-          <Card style={styles.tile}>
-            <T v="h1" lines={1}>
-              {ins.favouriteDay === null ? '–' : DAY_NAMES[ins.favouriteDay].slice(0, 3)}
-            </T>
-            <T v="small" color="faint">
-              {ins.favouriteDay === null ? 'Train to find your day' : `You train most on ${DAY_NAMES[ins.favouriteDay]}`}
-            </T>
-          </Card>
-        </View>
-      ) : (
-        <ProLock title="Training insights" detail="Consistency, completion and week-on-week volume." />
-      )}
+          </T>
+          <T v="small" color="faint">
+            Sets this week vs last
+          </T>
+        </Card>
+        <Card style={styles.tile}>
+          <T v="h1" lines={1}>
+            {ins.favouriteDay === null ? '–' : DAY_NAMES[ins.favouriteDay].slice(0, 3)}
+          </T>
+          <T v="small" color="faint">
+            {ins.favouriteDay === null ? 'Train to find your day' : `You train most on ${DAY_NAMES[ins.favouriteDay]}`}
+          </T>
+        </Card>
+      </View>
 
       {/* Workouts */}
       <SectionHeader title="Recent workouts" />
@@ -337,7 +331,6 @@ export default function Progress() {
           ))}
         </Card>
       )}
-      {!pro && state.workouts.length > 5 ? <ProLock title="Full workout log" detail="Pro keeps every session, not just the last five." style={{ marginTop: space.sm }} /> : null}
     </Screen>
   );
 }

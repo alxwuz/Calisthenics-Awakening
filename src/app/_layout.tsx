@@ -31,7 +31,6 @@ function Navigator() {
         <Stack.Screen name="skill/[id]" />
         <Stack.Screen name="warmup" options={{ animation: 'slide_from_bottom' }} />
         <Stack.Screen name="workout" options={{ animation: 'slide_from_bottom', gestureEnabled: false }} />
-        <Stack.Screen name="pro" options={{ animation: 'slide_from_bottom', presentation: 'modal' }} />
         <Stack.Screen name="settings" />
       </Stack>
       <Celebration />
