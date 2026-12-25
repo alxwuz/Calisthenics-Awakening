@@ -1,6 +1,6 @@
 # Calisthenics Awakening
 
-Learn calisthenics step by step instead of by trial and error. One app for **Android and iPhone**, built with Expo (React Native).
+Learn calisthenics step by step instead of by trial and error. An app for **Android**, built with Expo (React Native).
 
 ## Download
 
