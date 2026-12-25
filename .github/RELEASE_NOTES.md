@@ -4,6 +4,10 @@
 
 **iPhone:** the `-unsigned.ipa` must be signed before it installs. The free way is [Sideloadly](https://sideloadly.io) or [AltStore](https://altstore.io) with your own Apple ID (the app then runs for 7 days before you re-sign it). See the README for details.
 
+### New in v0.5.0
+- Pro is gone and everything it unlocked is now free: streak freezes, full history and insights, custom weekly plan, extra accent colours
+- No Pro screen, prices, locks or billing code
+
 ### New in v0.4.0
 - Guided workout player with set counters, hold and rest timers, and a summary at the end
 - Progress tab: weight chart and log, training heatmap and workout history

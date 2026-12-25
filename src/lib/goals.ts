@@ -20,7 +20,7 @@ export interface CustomGoal {
 
 export type DayFocus = 'push' | 'pull' | 'legs' | 'rest';
 
-/** Default weekly rotation, Sunday = 0. Pro users can change it. */
+/** Default weekly rotation, Sunday = 0. Can be changed in Settings. */
 export const DEFAULT_SCHEDULE: DayFocus[] = ['rest', 'push', 'pull', 'legs', 'push', 'pull', 'legs'];
 
 export const FOCUS_ORDER: DayFocus[] = ['push', 'pull', 'legs', 'rest'];

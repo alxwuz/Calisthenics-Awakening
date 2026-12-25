@@ -174,14 +174,10 @@ export default function Home() {
               <T v="small" color="faint">
                 Best {state.bestStreak}
               </T>
-              {state.pro.active ? (
-                <>
-                  <Ionicons name="snow" size={14} color={c.primaryText} style={{ marginLeft: space.sm }} />
-                  <T v="small" color="faint">
-                    {state.freeze.stock} {state.freeze.stock === 1 ? 'freeze' : 'freezes'}
-                  </T>
-                </>
-              ) : null}
+              <Ionicons name="snow" size={14} color={c.primaryText} style={{ marginLeft: space.sm }} />
+              <T v="small" color="faint">
+                {state.freeze.stock} {state.freeze.stock === 1 ? 'freeze' : 'freezes'}
+              </T>
             </View>
           </View>
           <Illustration name={days > 0 ? 'trophy' : 'flame'} size={112} />

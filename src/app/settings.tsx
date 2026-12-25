@@ -3,14 +3,13 @@ import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { Platform, Pressable, Share, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
-import { ProLock, ProTag } from '../components/ProLock';
 import { Screen } from '../components/Screen';
 import { useToast } from '../components/Toast';
 import { Button, Card, Chip, IconButton, IconDisc, Segmented, T, tap, type IconName } from '../components/ui';
 import { exportBackup, parseBackup } from '../lib/backup';
 import { FOCUS_ORDER, type DayFocus } from '../lib/goals';
 import { formatClock } from '../lib/reminders';
-import { ACCENT_IDS, FREE_ACCENTS, REST_OPTIONS, type AccentId, type Settings as AppSettings, type ThemeMode } from '../lib/state';
+import { ACCENT_IDS, REST_OPTIONS, type AccentId, type Settings as AppSettings, type ThemeMode } from '../lib/state';
 import { formatHeight, formatWeight, type Units } from '../lib/units';
 import { useStore } from '../store';
 import { ACCENTS, ff, radius, space, useTheme } from '../theme';
@@ -92,7 +91,6 @@ export default function Settings() {
   const [importText, setImportText] = useState('');
   const [importError, setImportError] = useState('');
   const s = state.settings;
-  const pro = state.pro.active;
   const set = (patch: Partial<AppSettings>) => dispatch({ type: 'setSettings', settings: patch });
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
   const units = s.units;
@@ -104,11 +102,6 @@ export default function Settings() {
   };
 
   const pickAccent = (id: AccentId) => {
-    if (!pro && !FREE_ACCENTS.includes(id)) {
-      tap();
-      router.push('/pro');
-      return;
-    }
     tap('success');
     set({ accent: id });
   };
@@ -147,23 +140,6 @@ export default function Settings() {
         </T>
       </View>
 
-      {pro ? (
-        <Pressable onPress={() => router.push('/pro')} accessibilityRole="button" style={{ marginTop: space.lg }}>
-          <Card style={[styles.row, { backgroundColor: c.primarySoft }]}>
-            <IconDisc icon="flash" size={40} filled />
-            <View style={{ flex: 1, marginLeft: space.md }}>
-              <T v="bodyStrong">Pro is active</T>
-              <T v="small" color="dim">
-                {state.freeze.stock} streak {state.freeze.stock === 1 ? 'freeze' : 'freezes'} ready
-              </T>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={c.primaryText} />
-          </Card>
-        </Pressable>
-      ) : (
-        <ProLock title="Get Pro" detail="Streak freezes, your own plan, accent themes and full history." style={{ marginTop: space.lg }} testID="settings-pro" />
-      )}
-
       <Label style={styles.section}>Appearance</Label>
       <Segmented<ThemeMode>
         options={[
@@ -184,7 +160,6 @@ export default function Settings() {
         </View>
         <View style={styles.swatches}>
           {ACCENT_IDS.map((id) => {
-            const locked = !pro && !FREE_ACCENTS.includes(id);
             const active = s.accent === id;
             return (
               <Pressable
@@ -193,11 +168,11 @@ export default function Settings() {
                 onPress={() => pickAccent(id)}
                 accessibilityRole="radio"
                 accessibilityState={{ selected: active }}
-                accessibilityLabel={`${ACCENTS[id].name}${locked ? ', needs Pro' : ''}`}
+                accessibilityLabel={ACCENTS[id].name}
                 style={[styles.swatchRing, { borderColor: active ? c.text : 'transparent' }]}
               >
                 <View style={[styles.swatch, { backgroundColor: ACCENTS[id].fill }]}>
-                  {locked ? <Ionicons name="lock-closed" size={14} color="#0A0A0A" /> : active ? <Ionicons name="checkmark" size={18} color="#0A0A0A" /> : null}
+                  {active ? <Ionicons name="checkmark" size={18} color="#0A0A0A" /> : null}
                 </View>
               </Pressable>
             );
@@ -227,46 +202,41 @@ export default function Settings() {
         </View>
       </Card>
 
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.lg, marginBottom: space.sm }}>
-        <T v="bodyStrong">Weekly training plan</T>
-        {!pro ? <ProTag small /> : null}
-      </View>
-      {pro ? (
-        <Card style={{ paddingVertical: space.sm }}>
-          {s.schedule.map((f, day) => (
-            <View key={day} style={[styles.planRow, day > 0 && { borderTopWidth: 1, borderTopColor: c.border }]}>
-              <T v="bodyStrong" style={{ width: 44 }}>
-                {DAYS[day]}
-              </T>
-              <View style={{ flex: 1, flexDirection: 'row', gap: 6 }}>
-                {FOCUS_ORDER.map((opt) => {
-                  const active = opt === f;
-                  return (
-                    <Pressable
-                      key={opt}
-                      testID={`plan-${day}-${opt}`}
-                      onPress={() => {
-                        tap();
-                        const next = [...s.schedule];
-                        next[day] = opt;
-                        set({ schedule: next });
-                      }}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected: active }}
-                      accessibilityLabel={`${DAYS[day]} ${FOCUS_SHORT[opt]}`}
-                      style={[styles.planChip, { backgroundColor: active ? c.primary : c.surfaceHigh }]}
-                    >
-                      <Text style={{ fontFamily: ff.semibold, fontSize: 12, color: active ? c.onPrimary : c.textDim }}>{FOCUS_SHORT[opt]}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+      <T v="bodyStrong" style={{ marginTop: space.lg, marginBottom: space.sm }}>
+        Weekly training plan
+      </T>
+      <Card style={{ paddingVertical: space.sm }}>
+        {s.schedule.map((f, day) => (
+          <View key={day} style={[styles.planRow, day > 0 && { borderTopWidth: 1, borderTopColor: c.border }]}>
+            <T v="bodyStrong" style={{ width: 44 }}>
+              {DAYS[day]}
+            </T>
+            <View style={{ flex: 1, flexDirection: 'row', gap: 6 }}>
+              {FOCUS_ORDER.map((opt) => {
+                const active = opt === f;
+                return (
+                  <Pressable
+                    key={opt}
+                    testID={`plan-${day}-${opt}`}
+                    onPress={() => {
+                      tap();
+                      const next = [...s.schedule];
+                      next[day] = opt;
+                      set({ schedule: next });
+                    }}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: active }}
+                    accessibilityLabel={`${DAYS[day]} ${FOCUS_SHORT[opt]}`}
+                    style={[styles.planChip, { backgroundColor: active ? c.primary : c.surfaceHigh }]}
+                  >
+                    <Text style={{ fontFamily: ff.semibold, fontSize: 12, color: active ? c.onPrimary : c.textDim }}>{FOCUS_SHORT[opt]}</Text>
+                  </Pressable>
+                );
+              })}
             </View>
-          ))}
-        </Card>
-      ) : (
-        <ProLock title="Plan your own week" detail="Pick Push, Pull, Legs or rest for each day." />
-      )}
+          </View>
+        ))}
+      </Card>
 
       <Label style={styles.section}>Reminders</Label>
       <Card style={{ paddingVertical: space.xs }}>
@@ -358,7 +328,7 @@ export default function Settings() {
         <Card>
           <T v="h2">Reset all progress?</T>
           <T color="dim" style={{ marginTop: 4 }}>
-            EXP, skills, streak, badges, workouts and weigh-ins go to zero. Your profile, settings and Pro stay.
+            EXP, skills, streak, badges, workouts and weigh-ins go to zero. Your profile and settings stay.
           </T>
           <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.md }}>
             <Button label="Cancel" variant="secondary" onPress={() => setConfirm(false)} style={{ flex: 1 }} />
