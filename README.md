@@ -7,7 +7,6 @@ Learn calisthenics step by step instead of by trial and error. One app for **And
 Go to **[Releases](../../releases/latest)**:
 
 - **Android:** download `CalisthenicsAwakening-<version>.apk`, open it on your phone and allow *Install unknown apps* when asked.
-- **iPhone:** download `CalisthenicsAwakening-<version>-unsigned.ipa`. Apple only runs signed apps, so sign it with your own Apple ID using [Sideloadly](https://sideloadly.io) (Windows/Mac) or [AltStore](https://altstore.io). With a free Apple ID the app must be re-signed every 7 days. A paid Apple Developer account ($99/year) removes that limit and allows TestFlight.
 
 ## Features
 
@@ -35,12 +34,12 @@ npx tsc --noEmit        # type check
 
 ## Build and publish
 
-GitHub Actions (`.github/workflows/build.yml`) builds the Android APK and an unsigned iOS IPA. Every pull request also builds a test APK, which you can download from the run's *Artifacts*. To publish a new version, either:
+GitHub Actions (`.github/workflows/build.yml`) builds the Android APK. Every pull request also builds a test APK, which you can download from the run's *Artifacts*. To publish a new version, either:
 
 - open **Actions → Build app → Run workflow** and type a tag such as `v0.2.0`, or
 - push a tag: `git tag v0.2.0 && git push origin v0.2.0`.
 
-Both attach the files to a GitHub Release for that tag. Running the workflow with no tag only builds; the files then appear as run artifacts.
+Both attach the APK to a GitHub Release for that tag. Running the workflow with no tag only builds; the APK then appears as a run artifact.
 
 The APK is signed with the standard debug key, which is fine for sideloading. For the Play Store, set up a release keystore (for example with `eas build`).
 

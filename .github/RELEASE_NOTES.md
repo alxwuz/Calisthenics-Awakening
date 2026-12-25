@@ -2,8 +2,6 @@
 
 **Android:** download the `.apk` below, open it on your phone and allow "Install unknown apps" when asked.
 
-**iPhone:** the `-unsigned.ipa` must be signed before it installs. The free way is [Sideloadly](https://sideloadly.io) or [AltStore](https://altstore.io) with your own Apple ID (the app then runs for 7 days before you re-sign it). See the README for details.
-
 ### New in v0.5.0
 - Pro is gone and everything it unlocked is now free: streak freezes, full history and insights, custom weekly plan, extra accent colours
 - No Pro screen, prices, locks or billing code
